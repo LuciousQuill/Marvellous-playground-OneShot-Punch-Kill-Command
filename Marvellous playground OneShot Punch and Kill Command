@@ -1,0 +1,206 @@
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local player = Players.LocalPlayer
+
+
+local screenGui = Instance.new("ScreenGui", player:WaitForChild("PlayerGui"))
+local button = Instance.new("TextButton", screenGui)
+
+button.Size = UDim2.new(0, 100, 0, 40)
+button.Position = UDim2.new(0.4, 0, 0.8, 0)
+button.Text = "Die!"
+button.TextColor3 = Color3.new(1, 1, 1)
+button.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+button.TextScaled = true
+button.Draggable = true
+
+local isOn = false
+button.MouseButton1Click:Connect(function()
+	isOn = not isOn
+	button.TextColor3 = isOn and Color3.new(1, 0, 0) or Color3.new(1, 1, 1)
+end)
+
+
+local remotes = ReplicatedStorage:WaitForChild("Characters"):WaitForChild("Combat"):WaitForChild("Remotes")
+local comboRemote = remotes:WaitForChild("Combo")
+local knockbackRemote = remotes:WaitForChild("KnockbackPush")
+
+
+local mt = getrawmetatable(game)
+local oldNamecall = mt.__namecall
+setreadonly(mt, false)
+
+mt.__namecall = function(self, ...)
+	local method = getnamecallmethod()
+	local args = {...}
+
+	
+	if self == comboRemote and method == "FireServer" then
+		local targetChar = args[1]
+		if isOn and targetChar and targetChar:FindFirstChild("HumanoidRootPart") then
+			
+local boom = Instance.new("Explosion")
+boom.Position = targetChar.HumanoidRootPart.Position
+boom.BlastRadius = 10
+boom.BlastPressure = 0 -- purely visual, no physics mess
+boom.Parent = workspace
+
+
+local boomSound = Instance.new("Sound")
+boomSound.SoundId = "rbxassetid://138186576" -- explosion sound
+boomSound.Volume = 1
+boomSound.PlaybackSpeed = 1.5 
+boomSound.Parent = boom
+boomSound:Play() -- plays immediately
+			
+			local dieArgs = {
+				targetChar.HumanoidRootPart,
+				targetChar,
+				math.huge, -- max possible
+				math.huge
+			}
+			knockbackRemote:FireServer(unpack(dieArgs))
+		end
+	end
+
+	return oldNamecall(self, ...)
+end
+
+setreadonly(mt, true)
+
+
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local player = Players.LocalPlayer
+
+
+local knockbackRemote = ReplicatedStorage:WaitForChild("Characters")
+	:WaitForChild("Combat")
+	:WaitForChild("Remotes")
+	:WaitForChild("KnockbackPush")
+
+
+local function notify(title, text, duration)
+	game.StarterGui:SetCore("SendNotification", {
+		Title = title or "Notification",
+		Text = text or "",
+		Duration = duration or 3
+	})
+end
+
+
+local playerGui = player:WaitForChild("PlayerGui")
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "CommandBoxGui"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+
+local textBox = Instance.new("TextBox")
+textBox.Size = UDim2.new(0, 300, 0, 30)
+textBox.Position = UDim2.new(0, 10, 0, 40)
+textBox.PlaceholderText = "Type a command, e.g. !kill PlayerName"
+textBox.Text = ""
+textBox.ClearTextOnFocus = false
+textBox.TextColor3 = Color3.fromRGB(0, 0, 0)
+textBox.PlaceholderColor3 = Color3.fromRGB(0, 0, 0)
+textBox.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+textBox.Font = Enum.Font.SourceSansBold
+textBox.TextSize = 18
+textBox.Parent = screenGui
+
+local textBoxCorner = Instance.new("UICorner")
+textBoxCorner.CornerRadius = UDim.new(0, 6)
+textBoxCorner.Parent = textBox
+
+local toggleButton = Instance.new("TextButton")
+toggleButton.Size = UDim2.new(0, 60, 0, 22)
+toggleButton.Position = UDim2.new(0, 10, 0, 15)
+toggleButton.Text = "Hide"
+toggleButton.TextColor3 = Color3.fromRGB(0, 0, 0)
+toggleButton.Font = Enum.Font.SourceSansBold
+toggleButton.TextSize = 16
+toggleButton.BackgroundColor3 = Color3.fromRGB(230, 230, 230)
+toggleButton.AutoButtonColor = true
+toggleButton.Parent = screenGui
+
+local buttonCorner = Instance.new("UICorner")
+buttonCorner.CornerRadius = UDim.new(0, 6)
+buttonCorner.Parent = toggleButton
+
+local boxVisible = true
+toggleButton.MouseButton1Click:Connect(function()
+	boxVisible = not boxVisible
+	textBox.Visible = boxVisible
+	if boxVisible then
+		toggleButton.Text = "Hide"
+	else
+		toggleButton.Text = "Show"
+	end
+end)
+
+
+local function runCommand(msg)
+	if not msg then return end
+	msg = msg:lower():gsub("^%s*(.-)%s*$", "%1")
+
+	if msg:sub(1,5) == "!kill" then
+		local args = msg:split(" ")
+		local targetInput = table.concat(args, " ", 2)
+
+		if targetInput == "" then
+			notify("Error", "You must provide a player name!", 3)
+			return
+		end
+
+		local targetPlayer
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p.Name:lower():find(targetInput:lower()) or p.DisplayName:lower():find(targetInput:lower()) then
+				targetPlayer = p
+				break
+			end
+		end
+
+		if not targetPlayer or not targetPlayer.Character then
+			notify("Error", "Target player not found!", 3)
+			return
+		end
+
+		local hrp = targetPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if not hrp then
+			notify("Error", "Target has no HumanoidRootPart!", 3)
+			return
+		end
+
+		
+		knockbackRemote:FireServer(hrp, targetPlayer.Character, math.huge, math.huge)
+		notify("Target Killed", targetPlayer.Name.." has been killed!", 3)
+	end
+end
+
+
+textBox.FocusLost:Connect(function(enterPressed)
+	if enterPressed and textBox.Text ~= "" then
+		runCommand(textBox.Text)
+		textBox.Text = "" -- clear after command
+	end
+end)
+
+
+local function trackCharacter(char)
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.Died:Connect(function()
+			screenGui:Destroy()
+		end)
+	end
+end
+
+if player.Character then
+	trackCharacter(player.Character)
+end
+player.CharacterAdded:Connect(trackCharacter)
+
+notify("Command Ready", "Use the command box (top-left) to type !kill <player>", 5)
